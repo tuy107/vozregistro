@@ -646,6 +646,7 @@ body{background:var(--bg);color:var(--text);font-family:'Nunito',sans-serif;min-
 </div>
 
 <!-- ECONOMÍA — PRESUPUESTO -->
+<div class="sec" id="tab-eco-presupuesto">
   <div class="pres-card">
     <div class="pres-header">
       <span class="pres-title">Presupuesto mensual</span>
@@ -1020,7 +1021,23 @@ function mostrarSec(main, sub){
 }
 
 // ── SPEECH ────────────────────────────────────────────────────────────────────
+const isCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
+
 function initSpeech(){
+  if(isCapacitor){
+    // Modo nativo Android: plugin @capacitor-community/speech-recognition
+    const SR = window.Capacitor?.Plugins?.SpeechRecognition;
+    if(!SR){ setS('Voz no disponible. Usa captura manual.','err'); return; }
+    SR.requestPermissions().then(()=>{
+      setS('Toca el micrófono y habla','');
+    }).catch(()=>{
+      setS('Permiso de micrófono denegado. Usa captura manual.','err');
+      document.getElementById('micBtn').style.opacity='.45';
+      document.getElementById('micBtn').style.pointerEvents='none';
+    });
+    return;
+  }
+  // Modo web: Web Speech API
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){setS('Voz no disponible. Usa captura manual.','err');document.getElementById('micBtn').style.opacity='.45';document.getElementById('micBtn').style.pointerEvents='none';return;}
   recog=new SR(); recog.lang='es-MX'; recog.continuous=false; recog.interimResults=true;
@@ -1034,7 +1051,50 @@ function initSpeech(){
   recog.onend=()=>stopListen();
   recog.onerror=e=>{stopListen();if(e.error!=='aborted')setS('Error: '+e.error,'err');};
 }
-function togMic(){if(listening){recog.stop();}else{startListen();}}
+
+function togMic(){
+  if(isCapacitor){
+    if(listening){ stopListenNative(); } else { startListenNative(); }
+    return;
+  }
+  if(listening){recog.stop();}else{startListen();}
+}
+
+function startListenNative(){
+  const SR = window.Capacitor?.Plugins?.SpeechRecognition;
+  if(!SR) return;
+  rawText='';
+  startListen(); // activa UI
+  SR.start({
+    language:'es-MX',
+    maxResults:1,
+    popup:false,
+    partialResults:true,
+  }).catch(e=>{ stopListen(); setS('Error al iniciar voz','err'); });
+  SR.addListener('partialResults', data=>{
+    const txt=(data.matches&&data.matches[0])||'';
+    if(!txt) return;
+    const tb=document.getElementById('tbox'); tb.textContent=txt; tb.classList.add('act');
+  });
+  SR.addListener('listeningState', data=>{
+    if(data.status==='stopped'){
+      SR.getSupportedLanguages().catch(()=>{});
+      SR.removeAllListeners();
+      // tomar último texto del tbox como resultado final
+      const tb=document.getElementById('tbox');
+      const fin=(tb.textContent||'').trim();
+      if(fin && fin!=='Lo que digas aparecerá aquí…'){
+        rawText=fin; stopListen(); detectarYProcesar(rawText);
+      } else { stopListen(); }
+    }
+  });
+}
+
+function stopListenNative(){
+  const SR = window.Capacitor?.Plugins?.SpeechRecognition;
+  if(SR) SR.stop().catch(()=>{});
+  stopListen();
+}
 function startListen(){
   if(!recog)return;
   rawText='';
