@@ -996,6 +996,8 @@ function mostrarSec(main, sub){
   const id = `tab-${main}-${sub}`;
   const el = document.getElementById(id);
   if(!el) return;
+  // Ocultar TODAS las secciones antes de mostrar la nueva
+  document.querySelectorAll('.sec').forEach(s=>s.classList.remove('on'));
   el.classList.add('on');
   // Sincronizar tab activo en submenú
   document.querySelectorAll(`#sub-${main} .stab`).forEach(t=>{
